@@ -19,7 +19,8 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import planning_paths as pp
-from wave_json_io import read_json, write_json
+from planning_request_budget import RUN_LEDGER_FILE, accounting_lock, write_state
+from wave_json_io import read_json
 
 STATE_REL = Path(".cursor/hooks/state/planning-autonomy.json")
 AUTONOMY_VALUES = frozenset({"maintenance-only", "full-conductor"})
@@ -103,6 +104,15 @@ def state_path(root: Path) -> Path:
     return pp.git_root(root) / STATE_REL
 
 
+class _LoadedState(dict[str, Any]):
+    """Keep a comparison snapshot in memory only, outside serialized state."""
+
+    def __init__(self, raw: dict[str, Any]) -> None:
+        super().__init__(raw)
+        self.original = json.dumps(raw, sort_keys=True)
+        self.assigned = str(uuid.uuid4()) if "sessionId" not in raw else None
+
+
 def load_state(root: Path) -> dict[str, Any]:
     path = state_path(root)
     if not path.is_file():
@@ -115,10 +125,8 @@ def load_state(root: Path) -> dict[str, Any]:
             "handoffQueue": [],
             "reconcileBatchComplete": False,
         }
-    data = read_json(path)
-    if not isinstance(data, dict):
-        return load_state(root)
-    data.setdefault("sessionId", str(uuid.uuid4()))
+    data = _LoadedState(read_json(path, absent_ok=False))
+    data.setdefault("sessionId", data.assigned)
     data.setdefault("mutationCount", 0)
     data.setdefault("pendingUndo", [])
     data.setdefault("actionLog", [])
@@ -131,7 +139,30 @@ def load_state(root: Path) -> dict[str, Any]:
 def save_state(root: Path, state: dict[str, Any]) -> None:
     path = state_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(path, state)
+    # Serialize native session creation, halt and publication against renewal
+    # and charges. A stale writer must never replace a session or undo a halt.
+    with accounting_lock(path.with_name(RUN_LEDGER_FILE)):
+        if path.is_symlink():
+            fail("refusing linked planning session")
+        if path.exists():
+            current = read_json(path, absent_ok=False)
+            migrating = ("sessionId" not in current and isinstance(state, _LoadedState)
+                         and state.original == json.dumps(current, sort_keys=True)
+                         and state.get("sessionId") == state.assigned)
+            if not migrating and current.get("sessionId") != state.get("sessionId"):
+                fail("stale planning session")
+            if state.get("halted") is True and current.get("halted") is False:
+                # The native halt transition changes only this flag. Preserve
+                # concurrently committed session work while making the halt sticky.
+                state = dict(current, halted=True, sessionId=state["sessionId"])
+            elif (not isinstance(state, _LoadedState)
+                  or state.original != json.dumps(current, sort_keys=True)
+                  or (current.get("halted") and not state.get("halted"))
+                  or current.get("mutationCount", 0) > state.get("mutationCount", 0)):
+                fail("stale planning session")
+        elif isinstance(state, _LoadedState):
+            fail("missing planning session")
+        write_state(path, state)
 
 
 def posture_config(root: Path) -> dict[str, Any]:

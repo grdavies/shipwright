@@ -1403,7 +1403,45 @@ Example:
 }
 ```
 
-Inspect live ledger (counts only — no bodies/tokens): `python3 "${CURSOR_PLUGIN_ROOT}/scripts/sw-run.py" planning_request_budget.py. status`.
+#### Standalone GitHub planning sessions
+
+Use `python3 scripts/planning_request_budget.py . status` to inspect the active ledger.
+`totalCharged` is cumulative. `windowCharged` counts requests in the current allowance.
+Before the first renewal they are equal. The scheduler keeps its existing reserve.
+
+An authorized operator may renew a fully consumed bulk allowance once per active standalone
+planning session. Use the existing native planning session ID and the exact `ledgerSha256`
+returned by status. Quiesce older clients before upgrading. Do not replace a session, edit the
+ledger or use an alternate run directory to obtain capacity.
+
+```sh
+python3 scripts/planning_request_budget.py . renew --session-id "$session_id" --expected-sha256 "$ledger_sha256"
+python3 scripts/planning_request_budget.py . status
+```
+
+Verify the receipt and the matching `renewedFor` value. Scope `SW_PLANNING_SESSION_ID` to
+individual authorized planning commands for that session. Use a single trusted local OS
+account owning the checkout, state directories, session and ledger, without shared write
+permissions. Processes running under that account share its authority. The session ID
+selects a window and provides no authentication. Keep other approval requirements in force.
+After an uncertain write, compare the previous digest and session with the status field
+`lastRenewal` before any further action. A second renewal in the same session
+is refused, including after the new allowance is exhausted.
+
+The first window can migrate an older cumulative ledger exceeding today's maximum only
+with an explicit `--legacy-total N` matching the verified lifetime total and the ledger digest.
+Use it only after reconciling the old accounting. Later windows reject that option.
+Legacy, unwindowed accounting uses current configuration. Confirm the configured provider
+still owns any untagged legacy counts before migration. Each renewed window preserves its
+recorded ceiling. A lower configuration immediately restricts charges. Higher limits apply
+at the next eligible renewal. If the original bulk ceiling
+cannot be reached, stop for reconciliation. A halted or replaced session cannot transfer
+unused allowance. Never manufacture a new session to clear a hold.
+
+Renewal records the previous digest and cumulative count in the existing ledger, leaving
+provider counters, historical alerts, configured limits and independent complexity accounting
+in place. It does not apply to delivery or phase runs, change provider quotas, approve an
+amendment or authorize operations.
 
 Fixture suite: `python3 "${CURSOR_PLUGIN_ROOT}/scripts/sw-run.py" test/run_pytest.py scripts/unit_tests/planning/test_planning_046_phase2.py -q`.
 
