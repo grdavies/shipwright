@@ -9,11 +9,8 @@ from pathlib import Path
 import pytest
 
 scripts = Path(__file__).resolve().parents[2]
-repo_root_path = Path(__file__).resolve().parents[3]
 if str(scripts) not in sys.path:
     sys.path.insert(0, str(scripts))
-if str(repo_root_path / "sw") not in sys.path:
-    sys.path.insert(0, str(repo_root_path / "sw"))
 
 from _planning_pkg_loader import load_submodule
 from planning_linear_client import prd061_facade_projection_readiness
@@ -56,7 +53,11 @@ def test_prd061_ready_when_tests_missing_and_linear_conformance_packaged(
     assert out.get("reason") == "packaged-runtime-conformance"
 
 
-def test_closed_emit_copies_provider_conformance(repo_root: Path, tmp_path: Path) -> None:
+def test_closed_emit_copies_provider_conformance(
+    repo_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The generated sw/core mirror must not shadow core during collection.
+    monkeypatch.syspath_prepend(str(repo_root / "sw"))
     from emitter_base import copy_closed_sw_reference_files
 
     dest = tmp_path / "plugin"
