@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "zipappVersion": "2.23.9",
+  "zipappVersion": "2.23.10",
   "modules": [
     "_planning_pkg_loader.py",
     "_sw/__init__.py",

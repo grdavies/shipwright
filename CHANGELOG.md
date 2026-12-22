@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.23.10](https://github.com/grdavies/shipwright/compare/v2.23.9...v2.23.10) (2026-12-22)
+
+
+### Bug Fixes
+
+* renew exhausted standalone GitHub planning budgets safely ([#1330](https://github.com/grdavies/shipwright/issues/1330)) ([94b947a](https://github.com/grdavies/shipwright/commit/94b947a04f60969bdf82668d62f785037a57f476))
+
 ## [2.23.9](https://github.com/grdavies/shipwright/compare/v2.23.8...v2.23.9) (2026-11-03)
 
 

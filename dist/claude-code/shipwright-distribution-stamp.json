@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "releaseVersion": "2.23.9",
+  "releaseVersion": "2.23.10",
   "distributionOrigin": "https://github.com/grdavies/shipwright/releases",
   "integrity": {
     "algorithm": "sha256",
     "mechanism": "sha256-digest",
-    "sha256": "68f9aac861de1a952826dc63754c38e43e468c20de64456c442a418dd6d90bc9"
+    "sha256": "9753311cd2c8ec9e98828da3090afee4309ed4acf0ebd09ba57c541a1dd68e04"
   }
 }
