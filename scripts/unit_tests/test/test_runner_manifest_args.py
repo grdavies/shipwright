@@ -111,3 +111,57 @@ def test_run_pytest_no_default_when_args_present(
     assert mod.run_pytest(scoped, root=repo_root) == 0
     assert observed == [scoped]
     assert "scripts/unit_tests" not in observed[0]
+
+
+@pytest.mark.parametrize("result", [0, 1])
+def test_manifest_identical_pytest_labels_report_one_result_per_run(
+    repo_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], result: int
+) -> None:
+    runner = _load_runner(repo_root)
+    monkeypatch.delenv("SW_COVERAGE", raising=False)
+    base = {"script": "scripts/test/run_pytest.py", "args": ["example", "-q"], "classification": "required"}
+    manifest = [
+        dict(base, id="first"),
+        dict(base, id="other", args=["example", "-v"]),
+        dict(base, id="again"),
+        dict(base, id="different-class", classification="advisory"),
+    ]
+    calls = []
+
+    def suite(_path, *, suite_args, **_kwargs):
+        calls.append(suite_args)
+        return result if len(calls) == 1 else 0
+
+    monkeypatch.setattr(runner, "load_manifest", lambda _: manifest)
+    monkeypatch.setattr(runner, "run_suite_module", suite)
+    for _ in range(2):
+        calls.clear()
+        assert runner.run_manifest(repo_root) == result
+        assert calls == [["example", "-q"], ["example", "-v"], ["example", "-q"]]
+        output = capsys.readouterr().out
+        assert f"again shares pytest invocation with first (exit {result})" in output
+        if result:
+            assert "2 suite(s) failed" in output
+
+
+def test_manifest_pytest_process_isolation(
+    repo_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    runner = _load_runner(repo_root)
+    child = tmp_path / "scripts/test/run_pytest.py"
+    child.parent.mkdir(parents=True)
+    child.write_text(
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        "assert os.getpid() != int(sys.argv[1])\n"
+        "assert Path.cwd() == Path(sys.argv[2])\n"
+        "assert sys.argv[3:] == ['target with spaces', '-q']\n"
+        "assert 'deliver_closeout' not in sys.modules\n"
+        "raise SystemExit(7)\n"
+    )
+    monkeypatch.setitem(sys.modules, "deliver_closeout", types.ModuleType("deliver_closeout"))
+    monkeypatch.delenv("SW_COVERAGE", raising=False)
+    args = [str(os.getpid()), str(tmp_path.resolve()), "target with spaces", "-q"]
+    assert runner.run_suite_module(child, root=tmp_path, suite_args=args) == 7

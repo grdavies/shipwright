@@ -822,6 +822,9 @@ _SCANNER_RELEASE_MODE = 'release-acceptance-v1'
 _SCANNER_EMPTY_CATALOG = b'{\n  "schemaVersion": 1,\n  "records": []\n}\n'
 _SCANNER_CURRENT_ARCHIVE_SHA256 = '6a0316c87f6ef6514389663433ffc10e547793efc9ebf7d9a667dacb4dc16f0a'
 _SCANNER_CURRENT_CATALOG_SHA256 = 'a9c8d44180dcf5f6686bbd4dee2cfecc63c552418d312723eb47d94aa66be60e'
+# Local source regression only. Independently supplied and sealed acceptance
+# builds keep their original identity, including the historical catalog.
+_SCANNER_LOCAL_REGRESSION_SHA256 = '68f9aac861de1a952826dc63754c38e43e468c20de64456c442a418dd6d90bc9'
 _SCANNER_RELEASE_IDENTITIES = {}
 _SCANNER_IMPLEMENTATION_INVENTORY = None
 
@@ -1129,7 +1132,7 @@ def scanner_current_release(tmp_path_factory):
     return _scanner_validate_local_release(
         root, source, role='current',
         expected_catalog=_SCANNER_CURRENT_CATALOG_SHA256,
-        expected_archive=_SCANNER_CURRENT_ARCHIVE_SHA256)
+        expected_archive=_SCANNER_LOCAL_REGRESSION_SHA256)
 
 
 def _scanner_use_standard_release(fixture, release, host):
@@ -1176,9 +1179,12 @@ def _scanner_run_documented(fixture, entry, command):
 
 def test_scanner_current_standard_release_identity(scanner_current_release):
     identity = _SCANNER_RELEASE_IDENTITIES[str(scanner_current_release.resolve())]
+    supplied = (os.environ.get('SHIPWRIGHT_TEST_SCANNER_RELEASE_MODE') == _SCANNER_RELEASE_MODE
+                or os.environ.get('SHIPWRIGHT_TEST_SCANNER_STANDARD_BUILD'))
+    expected = _SCANNER_CURRENT_ARCHIVE_SHA256 if supplied else _SCANNER_LOCAL_REGRESSION_SHA256
     assert identity == {
         'role': 'current',
-        'archiveSha256': _SCANNER_CURRENT_ARCHIVE_SHA256,
+        'archiveSha256': expected,
         'catalogSha256': _SCANNER_CURRENT_CATALOG_SHA256,
     }
     for host in ('cursor', 'claude-code'):

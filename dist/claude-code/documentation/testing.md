@@ -301,6 +301,12 @@ tree.
 | Zero-arg `main()` suites | Unchanged — `main()` with no parameters still works |
 | `verify --scope full` | One pytest collection pass, then manifest fanout honors per-entry `args` |
 
+During a standard local manifest run, each distinct pytest command starts in a fresh Python process.
+Labels with the same classification and identical nonempty pytest arguments share that invocation's
+exit code, including failures. The runner logs the original label for each shared result and checks
+the watchdog for every entry. Results expire at the end of the run. Coverage runs and other scripts
+retain separate invocations.
+
 Regression: `scripts/unit_tests/test/test_runner_manifest_args.py`.
 
 ```bash

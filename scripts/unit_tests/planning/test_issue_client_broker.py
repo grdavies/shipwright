@@ -157,6 +157,8 @@ class TestAllFourClients:
             assert client._token == _TEST_VALUE
             assert client._bearer_token == _TEST_VALUE  # dc flavor
         else:
+            # Fixture mode skips the constructor's injected credential path.
+            monkeypatch.delenv("SW_ISSUES_FIXTURE", raising=False)
             monkeypatch.setattr(
                 linear_client,
                 "require_prd061_facade_projection_ready",

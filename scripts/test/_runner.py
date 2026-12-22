@@ -178,6 +178,14 @@ def run_suite_module(
     if path.suffix == ".test":
         return run_test_file(path, root=root, coverage=coverage, coverdir=coverdir)
 
+    if path == root / "scripts/test/run_pytest.py":
+        # Repeated pytest.main calls retain imports and sys.path from earlier suites.
+        return subprocess.run(
+            [sys.executable, str(path.resolve()), *(suite_args or [])],
+            cwd=root,
+            shell=False,
+        ).returncode
+
     if path.suffix == ".py":
         spec = importlib.util.spec_from_file_location(path.stem, path)
         if spec is None or spec.loader is None:
@@ -263,6 +271,9 @@ def run_manifest(root: Path, *, coverage: bool = False, coverdir: Path | None = 
     active_coverdir = coverdir or (resolve_coverdir(root) if use_coverage else None)
     failures = 0
     entries = load_manifest(root)
+    # Multiple registry labels can refer to one identical pytest invocation.
+    # Retain its first label and result, including failures, for this run only.
+    results: dict[tuple[str, tuple[str, ...]], tuple[str, int]] = {}
     budget_seconds = verify_watchdog_budget_seconds(root)
     started = time.monotonic()
     for entry in entries:
@@ -292,13 +303,28 @@ def run_manifest(root: Path, *, coverage: bool = False, coverdir: Path | None = 
         suite_started = time.monotonic()
         entry_args = entry.get("args")
         suite_args = list(entry_args) if isinstance(entry_args, list) else []
-        ec = run_suite_module(
-            path,
-            root=root,
-            coverage=use_coverage,
-            coverdir=active_coverdir,
-            suite_args=suite_args,
-        )
+        key = None
+        if (
+            not use_coverage
+            and script == "scripts/test/run_pytest.py"
+            and suite_args
+            and all(isinstance(arg, str) for arg in suite_args)
+            and entry.get("classification") in ("required", "advisory")
+        ):
+            key = (entry["classification"], tuple(suite_args))
+        if key is not None and key in results:
+            origin, ec = results[key]
+            print(f"    suite {suite_id} shares pytest invocation with {origin} (exit {ec})")
+        else:
+            ec = run_suite_module(
+                path,
+                root=root,
+                coverage=use_coverage,
+                coverdir=active_coverdir,
+                suite_args=suite_args,
+            )
+            if key is not None:
+                results[key] = (suite_id, ec)
         suite_elapsed = time.monotonic() - suite_started
         print(f"    suite {suite_id} elapsed {suite_elapsed:.1f}s")
         if ec != 0:
