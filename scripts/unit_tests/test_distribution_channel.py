@@ -37,6 +37,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from build_dist import build_wheel  # noqa: E402
 from runtime_requirements import HANDOFF_RUNTIME_MODULES, bundle_targets, sync_runtime_bundle  # noqa: E402
 
 
@@ -103,16 +104,12 @@ def test_wheel_is_self_contained(repo_root: Path, tmp_path: Path) -> None:
     sync_runtime_bundle(repo_root)
     wheel_dir = tmp_path / "wheels"
     wheel_dir.mkdir()
-    proc = subprocess.run(
-        [sys.executable, "-m", "pip", "wheel", ".", "--no-deps", "-w", str(wheel_dir)],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-    )
-    assert proc.returncode == 0, proc.stderr or proc.stdout
-    wheels = _built_wheels(wheel_dir)
-    assert wheels, "expected shipwright*.whl"
-    with zipfile.ZipFile(wheels[0]) as archive:
+    for stale in ("shipwright_workflow-9.9.9-py3-none-any.whl", "shipwright-99.0.0-py3-none-any.whl"):
+        (wheel_dir / stale).write_bytes(b"stale")
+    wheel = Path(build_wheel(repo_root, out_dir=wheel_dir)["wheel"])
+    assert wheel.parent == wheel_dir
+    assert wheel.name.startswith("shipwright-" + (repo_root / "version.txt").read_text().strip() + "-")
+    with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
     assert any(name.startswith("sw/scripts/version.py") for name in names)
     assert any(name.startswith("sw/dist/") for name in names)
@@ -161,3 +158,20 @@ def test_release_workflow_has_clean_wheel_install(repo_root: Path) -> None:
     workflow = (repo_root / ".github/workflows/release.yml").read_text(encoding="utf-8")
     assert "wheel-clean-install" in workflow or "wheel clean" in workflow.lower()
     assert "build_dist.py" in workflow
+    assert 'json.load(sys.stdin)["wheel"]["wheel"]' in workflow
+    assert "shipwright_workflow-" not in workflow
+    assert "python -I -" in workflow
+
+
+@pytest.mark.parametrize("outputs", [[], ["shipwright_workflow-1.whl"], ["shipwright-1.whl", "shipwright-2.whl"]])
+def test_wheel_selection_fails_closed(tmp_path, monkeypatch, outputs):
+    def emit(argv, **kwargs):
+        staging = Path(argv[argv.index("-w") + 1])
+        for name in outputs:
+            (staging / name).touch()
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(subprocess, "run", emit)
+    with pytest.raises(RuntimeError, match="exactly one shipwright wheel"):
+        build_wheel(tmp_path, out_dir=tmp_path)
+    assert not list(tmp_path.iterdir())

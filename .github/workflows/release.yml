@@ -56,16 +56,16 @@ jobs:
           python-version: "3.12"
 
       - name: Build runtime bundle and wheel
-        run: python3 scripts/build_dist.py --skip-generate --wheel
+        run: python3 scripts/build_dist.py --skip-generate --wheel > "$RUNNER_TEMP/shipwright-build.json"
 
       - name: Clean-environment wheel install smoke
         run: |
           python -m pip install --upgrade pip
-          WHEEL="$(ls dist/wheels/shipwright_workflow-*.whl | head -1)"
+          WHEEL="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["wheel"]["wheel"])' < "$RUNNER_TEMP/shipwright-build.json")"
           python -m venv /tmp/sw-wheel-smoke
           /tmp/sw-wheel-smoke/bin/pip install "$WHEEL"
           /tmp/sw-wheel-smoke/bin/shipwright init --help
-          /tmp/sw-wheel-smoke/bin/python -c "import sw; from pathlib import Path; assert (Path(sw.__file__).parent / 'scripts' / 'version.py').is_file()"
+          /tmp/sw-wheel-smoke/bin/python -I -c 'from pathlib import Path; import sw; assert sw.__version__ == Path("version.txt").read_text().strip(); assert (Path(sw.__file__).parent / "scripts" / "version.py").is_file()'
 
       - name: Distribution channel unit tests
         run: python3 scripts/test/run_pytest.py scripts/unit_tests/test_distribution_channel.py
