@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.24.0](https://github.com/grdavies/shipwright/compare/v2.23.10...v2.24.0) (2026-12-25)
+
+
+### Features
+
+* **delivery:** support parent-linked acceptance operations ([#1334](https://github.com/grdavies/shipwright/issues/1334)) ([f6de84a](https://github.com/grdavies/shipwright/commit/f6de84a68164e88ed16f81055c8704c05e98f33d))
+* **scanner:** bind reviewed occurrences to an exact outgoing range ([#1332](https://github.com/grdavies/shipwright/issues/1332)) ([8ecfd17](https://github.com/grdavies/shipwright/commit/8ecfd172d34e63c4ef04e2f873338a3d2b598ff2))
+
+
+### Bug Fixes
+
+* **release:** install the wheel emitted by the current build ([#1335](https://github.com/grdavies/shipwright/issues/1335)) ([504554a](https://github.com/grdavies/shipwright/commit/504554a2b2e969677adac1374e89a80ec3803629))
+
 ## [2.23.10](https://github.com/grdavies/shipwright/compare/v2.23.9...v2.23.10) (2026-12-22)
 
 
