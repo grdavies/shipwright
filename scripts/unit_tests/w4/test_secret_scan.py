@@ -1027,6 +1027,78 @@ class ExactMatchingTests(unittest.TestCase):
     def mapped(self, patch_bytes, blobs, repo=_EXACT_REPO):
         return exact.map_added_occurrences(patch_bytes, repo_id=repo, blobs=blobs)
 
+    def range_fixture(self):
+        from types import SimpleNamespace
+        lines = ['fixture' + '@example.invalid', 'whsec_' + 'synthetic',
+                 'token=' + ('synthetic' * 3), _PII_KEY + 'dummy']
+        raw, blobs = self.fixture(('\n'.join(lines) + '\n').encode())
+        items = self.mapped(raw, blobs)
+        self.assertEqual([o.identity.family for o in items],
+                         ['EMAIL', 'WEBHOOK_SECRET', 'HIGH_ENTROPY_SECRET', 'SENTRY_PII_KV'])
+        records = []
+        for i, occurrence in enumerate(items):
+            evidence = dict(id=f'review-{i}', reviewer='independent',
+                            sha256=hashlib.sha256(f'review-{i}'.encode()).hexdigest(),
+                            attestationSha256=hashlib.sha256(f'approval-{i}'.encode()).hexdigest())
+            records.append(_exact_record(occurrence.identity, reviewEvidence=evidence))
+        selection = scan._PrePushSelection(raw.decode(), 'upstream', self.base,
+                                            self.git('rev-parse', 'HEAD').strip().decode())
+        scope = dict(repoId=_EXACT_REPO, objectFormat=items[0].identity.objectFormat,
+                     base=self.base, target=selection.target_oid, patchSha256=hashlib.sha256(raw).hexdigest(),
+                     predecessorSha256='a' * 64, policySha256='b' * 64)
+        return SimpleNamespace(document=dict(schemaVersion=2, range=scope, records=records),
+                               raw=raw, selection=selection, items=items)
+
+    def pinned_range(self, document):
+        raw = _exact_json(document)
+        with patch.object(exact, '_RANGE_CATALOG_SHA256', hashlib.sha256(raw).hexdigest()):
+            return exact.parse_catalog(raw)
+
+    def test_range_requires_exact_release_and_all_identities(self):
+        case = self.range_fixture()
+        self.assert_invalid(_exact_json(case.document))
+        catalog = self.pinned_range(case.document)
+        self.assertFalse(exact.approved_occurrences(catalog, case.items))
+        for items in (case.items[:-1], case.items + case.items[:1]):
+            self.assertFalse(exact.reviewed_selection(
+                catalog, items, _EXACT_REPO, case.selection, case.raw))
+        for selection in (dataclasses.replace(case.selection, base_oid=None),
+                          dataclasses.replace(case.selection, target_oid=self.base)):
+            self.assertFalse(exact.reviewed_selection(catalog, case.items, _EXACT_REPO,
+                                                      selection, case.raw))
+        for repo, raw in ((_EXACT_REPO, case.raw + b'\n'), ('github.com/fixture/other', case.raw)):
+            self.assertFalse(exact.reviewed_selection(catalog, case.items, repo, case.selection, raw))
+
+    def test_range_rejects_wrong_source_reused_evidence_and_unapproved_families(self):
+        case = self.range_fixture()
+        doc = case.document
+        first, second = doc['records'][:2]
+        for change in (dict(sourceSha256='e' * 64), dict(family='DB_URL'),
+                       dict(family='AWS_KEY'), dict(repoId='github.com/fixture/other'),
+                       dict(reviewEvidence=second['reviewEvidence']),
+                       dict(sourceLine1Based=True)):
+            with self.subTest(field=list(change)), self.assertRaises(exact.CatalogError):
+                self.pinned_range(dict(doc, records=[_exact_record(first, **change), second]))
+        with self.assertRaises(exact.CatalogError):
+            self.pinned_range(dict(doc, records=[]))
+        with self.assertRaises(exact.CatalogError):
+            _exact_catalog(doc['records'])
+
+    def test_range_real_git_mapping_leaves_unapproved_findings(self):
+        from types import SimpleNamespace
+        case = self.range_fixture()
+        for count in (3, 4):
+            catalog = self.pinned_range(dict(case.document, records=case.document['records'][:count]))
+            release = SimpleNamespace(catalog=catalog, pins=SimpleNamespace(repo_id=_EXACT_REPO))
+            with exact.acquisition_scope(), patch.object(exact, 'read_verified_release', return_value=release):
+                text = exact.git_text(['diff', self.base + '..HEAD'], cwd=self.root)
+                self.assertEqual(text, case.selection.diff)
+                result = scan._approved_pre_push_occurrences(self.root, case.selection)
+                self.assertEqual(result, case.items[:count])
+                self.assertEqual(len(scan._scan_pre_push_diff(text, allowlist=ALLOW, approved=result)),
+                                 4 - count)
+                self.assertEqual(len(scan.scan_diff(text, allowlist=ALLOW)), 4)
+
     def assert_invalid(self, raw):
         with self.assertRaisesRegex(exact.CatalogError, '^secret-scan: catalog invalid$') as caught:
             exact.parse_catalog(raw)
