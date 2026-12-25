@@ -6,6 +6,7 @@ import argparse
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -33,18 +34,21 @@ def run_generate(root: Path) -> None:
 
 def build_wheel(root: Path, *, out_dir: Path) -> dict[str, object]:
     out_dir.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.run(
-        [sys.executable, "-m", "pip", "wheel", ".", "--no-deps", "-w", str(out_dir)],
-        cwd=str(root),
-        capture_output=True,
-        text=True,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "pip wheel failed")
-    wheels = sorted(out_dir.glob("shipwright_workflow-*.whl"))
-    if not wheels:
-        raise RuntimeError(f"no shipwright_workflow wheel emitted under {out_dir}")
-    return {"verdict": "pass", "wheel": wheels[-1].as_posix()}
+    # Never select a stale wheel from a previous build.
+    with tempfile.TemporaryDirectory(dir=out_dir.resolve()) as staging:
+        proc = subprocess.run(
+            [sys.executable, "-m", "pip", "wheel", ".", "--no-deps", "-w", staging],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "pip wheel failed")
+        wheels = list(Path(staging).glob("*.whl"))
+        if len(wheels) != 1 or not wheels[0].name.startswith("shipwright-"):
+            raise RuntimeError("expected exactly one shipwright wheel from this build")
+        wheel = wheels[0].replace(out_dir / wheels[0].name)
+    return {"verdict": "pass", "wheel": wheel.as_posix()}
 
 
 def verify_handoff_release_gate(root: Path) -> dict[str, object]:
@@ -146,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--wheel",
         action="store_true",
-        help="After sync, build shipwright-workflow wheel under dist/wheels/",
+        help="After sync, build shipwright wheel under dist/wheels/",
     )
     parser.add_argument(
         "--wheel-dir",
