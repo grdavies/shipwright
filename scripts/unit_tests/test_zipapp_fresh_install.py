@@ -824,7 +824,7 @@ _SCANNER_CURRENT_ARCHIVE_SHA256 = '6a0316c87f6ef6514389663433ffc10e547793efc9ebf
 _SCANNER_CURRENT_CATALOG_SHA256 = 'a9c8d44180dcf5f6686bbd4dee2cfecc63c552418d312723eb47d94aa66be60e'
 # Local source regression only. Independently supplied and sealed acceptance
 # builds keep their original identity, including the historical catalog.
-_SCANNER_LOCAL_REGRESSION_SHA256 = '9753311cd2c8ec9e98828da3090afee4309ed4acf0ebd09ba57c541a1dd68e04'
+_SCANNER_LOCAL_REGRESSION_SHA256 = 'a6c8339e3a204930f0165d1473f7621cb6a1dc38a956cbecd7803ec44ec15f17'
 _SCANNER_RELEASE_IDENTITIES = {}
 _SCANNER_IMPLEMENTATION_INVENTORY = None
 
