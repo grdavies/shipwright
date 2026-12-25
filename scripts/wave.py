@@ -47,6 +47,12 @@ def dispatch(argv: list[str]) -> int:
     cmd = argv[0]
     rest = argv[1:]
 
+    if cmd == "linked-acceptance":
+        # A module inside a bundled archive is not an executable script path.
+        from wave_deliver import cmd_linked_acceptance
+
+        cmd_linked_acceptance(root, rest)
+        return 2
     if cmd == "spec-seed":
         return _python("wave_spec_seed.py", root, ["spec-seed", *rest])
     if cmd == "deliver-loop":
