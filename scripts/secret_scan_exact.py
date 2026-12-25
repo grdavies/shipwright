@@ -340,8 +340,25 @@ class _CatalogRecord:
 
 
 @dataclass(frozen=True)
+class _Range:
+    repoId: str
+    objectFormat: str
+    base: str
+    target: str
+    patchSha256: str
+    predecessorSha256: str
+    policySha256: str
+
+
+# Only a separate reviewed release may pin the exact catalog bytes.
+# No repository setting, enrollment, or caller-supplied digest can add a pin.
+_RANGE_CATALOG_SHA256: str | None = None
+
+
+@dataclass(frozen=True)
 class _Catalog:
     records: tuple[_CatalogRecord, ...]
+    scope: _Range | None = None
 
 
 @dataclass(frozen=True)
@@ -423,7 +440,30 @@ def _catalog_path(path: object) -> bool:
             and not any(ord(c) < 32 or ord(c) == 127 for c in path))
 
 
-def _parse_identity(record: dict) -> _Identity:
+def _range_scope(document: dict, raw: bytes) -> _Range | None:
+    if type(document) is not dict or type(document.get('schemaVersion')) is not int:
+        _catalog_invalid()
+    if document['schemaVersion'] == 1:
+        _keys(document, {'schemaVersion', 'records'})
+        return None
+    _keys(document, {'schemaVersion', 'records', 'range'})
+    if (document['schemaVersion'] != 2 or not document['records']
+            or hashlib.sha256(raw).hexdigest() != _RANGE_CATALOG_SHA256):
+        _catalog_invalid()
+    spec = document['range']
+    _keys(spec, set(_Range.__dataclass_fields__))
+    scope = _Range(**spec)
+    if (not _repo_id(scope.repoId) or scope.objectFormat not in ('sha1', 'sha256')
+            or any(type(v) is not str or not _oid(v, scope.objectFormat)
+                   for v in (scope.base, scope.target))
+            or scope.base == scope.target
+            or not all(_digest(v) for v in (scope.patchSha256, scope.predecessorSha256,
+                                           scope.policySha256))):
+        _catalog_invalid()
+    return scope
+
+
+def _parse_identity(record: dict, scope: _Range | None = None) -> _Identity:
     values = {name: record[name] for name in _Identity.__dataclass_fields__}
     for key in ('sourceSha256', 'matchSha256', 'detectorFingerprintSha256'):
         if not _digest(values[key]):
@@ -441,13 +481,18 @@ def _parse_identity(record: dict) -> _Identity:
     if not values['matchStartByte'] < values['matchEndByteExclusive'] <= values['sourceByteLength']:
         _catalog_invalid()
     identity = _Identity(**values)
-    if identity.family != 'SENTRY_PII_KV' and identity != _EO01:
+    if scope is not None:
+        if (identity.repoId != scope.repoId or identity.objectFormat != scope.objectFormat
+                or identity.family not in ('SENTRY_PII_KV', 'EMAIL', 'HIGH_ENTROPY_SECRET',
+                                           'WEBHOOK_SECRET') and identity != _EO01):
+            _catalog_invalid()
+    elif identity.family != 'SENTRY_PII_KV' and identity != _EO01:
         _catalog_invalid()
     return identity
 
 
 def parse_catalog(data: bytes) -> _Catalog:
-    """Validate a bounded v1 catalog; raise only fixed, source-free errors.
+    """Validate a bounded legacy or release-pinned range catalog; raise only fixed, source-free errors.
 
     Record IDs are SHA-256 of compact, sorted, UTF-8 JSON excluding only `id`.
     Review evidence is immutable metadata, never authority to activate a record.
@@ -458,9 +503,8 @@ def parse_catalog(data: bytes) -> _Catalog:
             _catalog_invalid()
         document = json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object,
                               parse_constant=lambda _: _catalog_invalid())
-        _keys(document, {'schemaVersion', 'records'})
-        if type(document['schemaVersion']) is not int or document['schemaVersion'] != 1:
-            _catalog_invalid()
+        scope = _range_scope(document, data)
+        attestations = set()
         records = document['records']
         if type(records) is not list or len(records) > CATALOG_RECORD_LIMIT:
             _catalog_invalid()
@@ -481,7 +525,12 @@ def parse_catalog(data: bytes) -> _Catalog:
             if evidence['id'] in evidence_digests and evidence_digests[evidence['id']] != evidence['sha256']:
                 _catalog_invalid()
             evidence_digests[evidence['id']] = evidence['sha256']
-            identity = _parse_identity(record)
+            if scope is not None:
+                receipts = {evidence['sha256'], evidence['attestationSha256']}
+                if len(receipts) != 2 or receipts & attestations:
+                    _catalog_invalid()
+                attestations.update(receipts)
+            identity = _parse_identity(record, scope)
             expected = hashlib.sha256(_canonical_json({k: v for k, v in record.items() if k != 'id'})).hexdigest()
             if expected != record['id'] or expected in ids:
                 _catalog_invalid()
@@ -499,7 +548,7 @@ def parse_catalog(data: bytes) -> _Catalog:
             positions.add(position)
             spans.add(span)
             parsed.append(_CatalogRecord(expected, identity, _ReviewEvidence(**evidence)))
-        return _Catalog(tuple(parsed))
+        return _Catalog(tuple(parsed), scope)
     except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
         # json decoder messages can include consumer-controlled data. Do not leak
         # them through the exception message or chained exception traceback.
@@ -761,11 +810,30 @@ def map_added_occurrences(patch: bytes, *, repo_id: str,
 def approved_occurrences(catalog: _Catalog, occurrences: tuple[_Occurrence, ...]) -> tuple[_Occurrence, ...]:
     """Pure exact matching for a caller that separately verified release trust.
 
-    No trust is inferred here. The current scanner does not call this function.
-    Retain all occurrences outside the returned tuple before Finding projection.
+    A range catalog requires the selected endpoints and exact patch as well.
     """
+    if catalog.scope is not None:
+        return ()
     identities = {record.identity for record in catalog.records}
     return tuple(occurrence for occurrence in occurrences if occurrence.identity in identities)
+
+
+def reviewed_selection(catalog: _Catalog, occurrences: tuple[_Occurrence, ...],
+                       repo_id: str, selection, raw: bytes) -> tuple[_Occurrence, ...]:
+    """Never combine histories or apply part of an approved outgoing range."""
+    scope = catalog.scope
+    if scope is None:
+        return approved_occurrences(catalog, occurrences)
+    if (scope.repoId != repo_id or selection.base_oid != scope.base
+            or selection.target_oid != scope.target
+            or hashlib.sha256(raw).hexdigest() != scope.patchSha256):
+        return ()
+    expected = {record.identity for record in catalog.records}
+    matches = tuple(item for item in occurrences if item.identity in expected)
+    if len(matches) != len(expected) or {item.identity for item in matches} != expected:
+        return ()
+    return matches
+
 
 # These pins are only inputs to the future archive integrity check. Nothing in
 # this section calls approved_occurrences or changes scanner decisions.

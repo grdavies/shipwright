@@ -380,7 +380,7 @@ def _approved_pre_push_occurrences(root: Path, selection: _PrePushSelection):
                                if record.identity.repoId == release.pins.repo_id))
     blobs = exact.acquire_blobs(root, selection, paths)
     occurrences = exact.map_added_occurrences(raw, repo_id=release.pins.repo_id, blobs=blobs)
-    return exact.approved_occurrences(release.catalog, occurrences)
+    return exact.reviewed_selection(release.catalog, occurrences, release.pins.repo_id, selection, raw)
 
 
 def _scan_pre_push_diff(diff: str, *, allowlist: dict[str, list[str]], approved) -> list[Finding]:
