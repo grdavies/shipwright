@@ -3505,6 +3505,13 @@ def dispatch_or_phase_plan_entry(
     return payload
 
 
+def run_linked_acceptance(plan, host, *, execute=False, completed=None):
+    """Separate host entry. Never fall back into remediation or resume."""
+    from wave_linked_acceptance import linked_acceptance
+
+    return linked_acceptance(plan, host, execute=execute, completed=completed)
+
+
 def compute_next_action(
     root: Path, state: dict[str, Any], plan: dict[str, Any]
 ) -> dict[str, Any]:

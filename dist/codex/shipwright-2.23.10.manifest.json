@@ -866,6 +866,7 @@
     "wave_journal.py",
     "wave_json_io.py",
     "wave_lifecycle.py",
+    "wave_linked_acceptance.py",
     "wave_living_doc_lock.py",
     "wave_living_docs.py",
     "wave_lock.py",
@@ -900,6 +901,6 @@
     "zero-shell-guard.py",
     "zombies_gate.py"
   ],
-  "moduleCount": 897,
+  "moduleCount": 898,
   "distributionOrigin": "https://github.com/grdavies/shipwright/releases"
 }
