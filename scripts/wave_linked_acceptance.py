@@ -14,7 +14,7 @@ import time
 from concurrent.futures import Future
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable, ContextManager, Protocol
+from typing import Callable, ContextManager, Protocol, TypeGuard
 
 
 class Held(RuntimeError):
@@ -126,6 +126,23 @@ class Host(Protocol):
     def verify(self, plan: Plan, result: Result) -> bool: ...
     def seal(self, plan: Plan, completion: str) -> bool: ...
     def sealed(self, plan: Plan, completion: str) -> bool: ...
+
+
+class ExecutionHost(Host, Protocol):
+    """Only live execution requires the two additional writer operations."""
+
+    def consume_admission(self, plan: Plan, slot: str, permit: str) -> bool:
+        """Consume the exact live confirmation under the writer guard, before claim."""
+        ...
+    def confirm_claim(self, plan: Plan, slot: str, fingerprint: str) -> bool:
+        """Independently read back the durable claim and current live continuity."""
+        ...
+
+
+def _supports_execution(host: Host) -> TypeGuard[ExecutionHost]:
+    return callable(getattr(host, "consume_admission", None)) and callable(
+        getattr(host, "confirm_claim", None)
+    )
 
 
 def _unique(pairs: list) -> dict:
@@ -251,6 +268,16 @@ def linked_acceptance(plan: Scope, host: Host, *, execute: bool = False,
         require(all(_absent(directory / f) for f in (claim, final)), "already-linked")
         if not execute:
             return "eligible"
+
+        if not _supports_execution(host):
+            raise Held("host-contract-unavailable")
+        consume_admission = host.consume_admission
+        confirm_claim = host.confirm_claim
+        fingerprint = digest(record)
+        require(consume_admission(plan, prefix, auth.permit) is True, "admission-held")
+        validate(plan, auth)
+        require(directory == host.store() and _absent(directory / claim)
+                and _absent(directory / final), "authority-changed")
         _record(directory, claim, record)
 
     tickets: list[Future] = []
@@ -264,6 +291,11 @@ def linked_acceptance(plan: Scope, host: Host, *, execute: bool = False,
                 and _matches(directory, claim, record)
                 and _absent(directory / final), "authority-changed")
 
+    def verify_claim(current: Authority) -> None:
+        revalidate(current)
+        require(confirm_claim(plan, prefix, fingerprint) is True, "claim-readback-held")
+        revalidate(current)
+
     def dispatch(cases: tuple[str, ...]) -> Future:
         # Serialize each bounded submission with the host withdrawal writer.
         # The runner waits for completion outside this guard.
@@ -271,7 +303,7 @@ def linked_acceptance(plan: Scope, host: Host, *, execute: bool = False,
         try:
             with host.guard(plan) as current:
                 require(active and not interrupted, "closed-operation")
-                revalidate(current)
+                verify_claim(current)
                 require(type(cases) is tuple and 0 < len(cases) <= len(remaining)
                         and all(pin(k) for k in cases)
                         and len(set(cases)) == len(cases) and set(cases) <= remaining,
@@ -285,9 +317,12 @@ def linked_acceptance(plan: Scope, host: Host, *, execute: bool = False,
             interrupted = True
             raise
 
+    # Claim uncertainty holds the operation without invoking a runner or
+    # publishing a completion. The single admission has already been spent.
+    with host.guard(plan) as current:
+        verify_claim(current)
+
     try:
-        with host.guard(plan) as current:
-            revalidate(current)
         result = host.run(plan, dispatch)
         active = False
         require(_valid_result(plan, result), "incomplete-evidence")
@@ -295,10 +330,10 @@ def linked_acceptance(plan: Scope, host: Host, *, execute: bool = False,
             require(not interrupted and not remaining and tickets, "interrupted")
             require(all(t.done() and not t.cancelled() and t.exception(timeout=0) is None
                         for t in tickets), "unsettled-submission")
-            revalidate(current)
+            verify_claim(current)
             require(host.verify(plan, result) is True, "verification-held")
-            revalidate(current)
-            proof = {"claim": digest(record), "status": "accepted",
+            verify_claim(current)
+            proof = {"claim": fingerprint, "status": "accepted",
                      "evidence": digest(asdict(result))}
             _record(directory, final, proof)
             validate(plan, current)
@@ -312,8 +347,8 @@ def linked_acceptance(plan: Scope, host: Host, *, execute: bool = False,
         # Never publish another record without current custody and authority.
         try:
             with host.guard(plan) as current:
-                revalidate(current)
-                _record(directory, final, {"claim": digest(record), "status": "incomplete"})
+                verify_claim(current)
+                _record(directory, final, {"claim": fingerprint, "status": "incomplete"})
         except Exception:
             raise Held("uncertain-closeout") from None
         raise Held("claimed-operation-held") from None
