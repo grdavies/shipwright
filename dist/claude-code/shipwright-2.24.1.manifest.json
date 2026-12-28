@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "zipappVersion": "2.24.0",
+  "zipappVersion": "2.24.1",
   "modules": [
     "MacLinkedCaller.swift",
     "_planning_pkg_loader.py",
