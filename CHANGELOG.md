@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.24.1](https://github.com/grdavies/shipwright/compare/v2.24.0...v2.24.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **delivery:** verify linked claims and isolate writer execution ([#1337](https://github.com/grdavies/shipwright/issues/1337)) ([31315b7](https://github.com/grdavies/shipwright/commit/31315b75137c9e6e316f63a313f1e3078874e4f6))
+
 ## [2.24.0](https://github.com/grdavies/shipwright/compare/v2.23.10...v2.24.0) (2026-12-25)
 
 
