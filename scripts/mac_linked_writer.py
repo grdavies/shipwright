@@ -63,7 +63,7 @@ class Handoff:
     finished_at: int
 
 
-class Custody(Protocol):
+class Records(Protocol):
     """Privately linked enrolled backend. No filesystem fallback is supported."""
 
     def guard(self) -> ContextManager[None]:
@@ -76,15 +76,6 @@ class Custody(Protocol):
 
     def expected_progress(self, plan: native.Plan) -> str:
         """Return the current writer's committed progress, independent of observe()."""
-        ...
-
-    def reserve_confirmation(self, plan: native.Plan, slot: str, writer: str,
-                             challenge: str) -> bool:
-        """Durably reserve this confirmation attempt before reading it.
-
-        Under the same withdrawal guard, reject prior reservations, spent
-        records, or uncertain history. This does not charge the native slot.
-        """
         ...
 
     def read_confirmation(self, plan: native.Plan) -> Confirmation | None:
@@ -125,15 +116,28 @@ class Custody(Protocol):
         ...
 
 
+class Custody(Records, Protocol):
+    def reserve_confirmation(self, plan: native.Plan, slot: str, writer: str,
+                             challenge: str) -> bool:
+        """Durably reserve this confirmation attempt before reading it.
+
+        Under the same withdrawal guard, reject prior reservations, spent
+        records, or uncertain history. This does not charge the native slot.
+        """
+        ...
+
+
 class MacWriterHost:
     """Own the native Host inside the release writer, on one live executor."""
 
     def __init__(self, driver: native.Host, custody: Custody, writer: str, challenge: str,
-                 *, admitted_by_os: Callable[[], bool]):
+                 *, admitted_by_os: Callable[[], bool],
+                 prepare_launch: Callable[[native.Plan, tuple[str, ...]], int] | None = None):
         native.require(native.pin(writer) and native.pin(challenge), "writer-unavailable")
         self._driver = driver
         self._custody = custody
         self._admitted_by_os = admitted_by_os
+        self._prepare_launch = prepare_launch
         self._writer, self._challenge = writer, challenge
         self._pid = os.getpid()
         self._entry = Lock()
@@ -399,6 +403,14 @@ class MacWriterHost:
         native.require(self._mode == "execute" and self._grant is not None
                        and self._claim is not None, "launch-held")
         self._observe(plan)
+        if self._prepare_launch is not None:
+            # Recording intent may consume time or lose authority. Recheck the
+            # same grant and durable claim while still inside the outer guard.
+            cutoff = self._prepare_launch(plan, cases)
+            observed = self._observe(plan)
+            native.require(type(cutoff) is int and observed.now < cutoff, "work-expired")
+            native.validate(plan, self._grant)
+            self._check_live(plan)
         return self._driver.launch(plan, cases)
 
     def run(self, plan: native.Plan, dispatch: Callable[[tuple[str, ...]], Future]) -> native.Result:

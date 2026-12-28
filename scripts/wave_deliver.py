@@ -2338,15 +2338,18 @@ def cmd_linked_acceptance(root: Path, args: list[str]) -> None:
     """No consumer-provided module, plan, receipt or command is executable."""
     if args not in (["assess"], ["inspect"], ["execute"], ["verify"]):
         fail("usage: linked-acceptance assess|inspect|execute|verify")
-    from wave_linked_acceptance import Held, release_binding
+    from wave_linked_acceptance import RELEASE, Held, WriterBinding, release_binding
     from wave_deliver_loop import run_linked_acceptance
 
     try:
-        plan, host, completed = release_binding(root, args[0])
-        if (args[0] == "verify") != (completed is not None):
-            raise Held("inconsistent-mode")
-        result = run_linked_acceptance(plan, host, execute=args[0] == "execute",
-                                       completed=completed)
+        if type(RELEASE) is WriterBinding:
+            result = RELEASE.request(root, args[0])
+        else:
+            plan, host, completed = release_binding(root, args[0])
+            if (args[0] == "verify") != (completed is not None):
+                raise Held("inconsistent-mode")
+            result = run_linked_acceptance(plan, host, execute=args[0] == "execute",
+                                           completed=completed)
     except Exception:
         fail("linked acceptance unavailable or held")
     emit({"verdict": "pass", "linkedAcceptance": result})

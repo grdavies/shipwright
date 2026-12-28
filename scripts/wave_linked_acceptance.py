@@ -363,14 +363,40 @@ class Binding:
     resolve: Callable[[Path, str], tuple[Scope, Host, Result | None]]
 
 
+WRITER_OUTCOMES = {
+    "assess": "eligible-for-preparation",
+    "inspect": "eligible",
+    "execute": "accepted",
+    "verify": "verified-for-handoff",
+}
+
+
+@dataclass(frozen=True)
+class WriterBinding:
+    """Release client. Connect admits the local repository and pinned peer.
+
+    The returned verb-only call must use a single authenticated exchange.
+    No repository state, resolver or credentials cross the writer boundary.
+    """
+    policy: str
+    connect: Callable[[Path, str], Callable[[str], str]]
+
+    def request(self, root: Path, verb: str) -> str:
+        require(pin(self.policy) and type(verb) is str and verb in WRITER_OUTCOMES,
+                "invalid-binding")
+        reply = self.connect(root, self.policy)(verb)
+        require(type(reply) is str and reply == WRITER_OUTCOMES[verb], "writer-held")
+        return reply
+
+
 # No active policy is distributed by this change. Adding an adapter requires
 # a reviewed release, not a local configuration or import path.
-RELEASE: Binding | None = None
+RELEASE: Binding | WriterBinding | None = None
 
 
 def release_binding(root: Path, mode: str) -> tuple[Scope, Host, Result | None]:
     binding = RELEASE
-    if binding is None or not pin(binding.policy):
+    if type(binding) is not Binding or not pin(binding.policy):
         raise Held("no-approved-policy")
     plan, host, completed = binding.resolve(root, mode)
     expected = Scope if mode == "assess" else Plan

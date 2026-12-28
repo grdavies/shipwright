@@ -20,12 +20,7 @@ class WriterRequest:
     completed: native.Result | None = None
 
 
-_OUTCOMES = {
-    "assess": "eligible-for-preparation",
-    "inspect": "eligible",
-    "execute": "accepted",
-    "verify": "verified-for-handoff",
-}
+_OUTCOMES = native.WRITER_OUTCOMES
 
 
 class WriterBridge:
@@ -40,4 +35,4 @@ class WriterBridge:
             outcome = self._host.invoke_resolved(verb, self._resolve)
         except Exception:
             return "held"
-        return outcome if outcome == _OUTCOMES[verb] else "held"
+        return outcome if type(outcome) is str and outcome == _OUTCOMES[verb] else "held"

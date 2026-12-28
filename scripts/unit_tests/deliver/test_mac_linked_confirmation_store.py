@@ -158,3 +158,30 @@ def test_uncertain_reservation_stays_held_after_local_loss(protected_store, monk
     with directory_handle(directory) as fd:
         assert not store.reserve_confirmation(fd, slot, writer, challenge, authority=reopened)
     assert not list(directory.iterdir())
+
+
+@pytest.mark.parametrize("fault", ["short-write", "readback"])
+def test_partial_reservation_never_rearms(protected_store, monkeypatch, fault):
+    directory, authority = protected_store
+    slot, writer, challenge = (native.digest(x) for x in ("slot", "writer", "challenge"))
+    original = os.fdopen
+
+    @contextmanager
+    def intercepted(fd, mode):
+        with original(fd, mode) as stream:
+            if mode == "wb" and fault == "short-write":
+                write = stream.write
+                stream.write = lambda raw: write(raw[:-1])
+            elif mode == "rb" and fault == "readback":
+                stream.read = lambda size: b""
+            yield stream
+
+    with directory_handle(directory) as fd:
+        with monkeypatch.context() as patch:
+            patch.setattr(store.os, "fdopen", intercepted)
+            assert not store.reserve_confirmation(fd, slot, writer, challenge, authority=authority)
+        assert authority.holds(slot)
+        (directory / (slot + ".confirmation")).unlink()
+        fresh = DisposableAuthority(authority.database)
+        assert not store.reserve_confirmation(fd, slot, writer, challenge, authority=fresh)
+        assert not list(directory.iterdir())

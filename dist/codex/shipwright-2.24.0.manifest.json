@@ -558,6 +558,7 @@
     "loop_health.py",
     "loop_health_lib.py",
     "mac_linked_confirmation_store.py",
+    "mac_linked_release.py",
     "mac_linked_writer.py",
     "mac_linked_writer_bridge.py",
     "materialized-prefix-scan.py",
@@ -905,6 +906,6 @@
     "zero-shell-guard.py",
     "zombies_gate.py"
   ],
-  "moduleCount": 902,
+  "moduleCount": 903,
   "distributionOrigin": "https://github.com/grdavies/shipwright/releases"
 }
