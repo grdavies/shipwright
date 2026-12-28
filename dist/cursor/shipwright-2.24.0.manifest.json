@@ -2,6 +2,7 @@
   "version": 1,
   "zipappVersion": "2.24.0",
   "modules": [
+    "MacLinkedCaller.swift",
     "_planning_pkg_loader.py",
     "_sw/__init__.py",
     "_sw/capture-event-schema.json",
@@ -556,6 +557,10 @@
     "loop_autonomy.py",
     "loop_health.py",
     "loop_health_lib.py",
+    "mac_linked_confirmation_store.py",
+    "mac_linked_release.py",
+    "mac_linked_writer.py",
+    "mac_linked_writer_bridge.py",
     "materialized-prefix-scan.py",
     "matrix_generator.py",
     "mcp_path_predicate.py",
@@ -901,6 +906,6 @@
     "zero-shell-guard.py",
     "zombies_gate.py"
   ],
-  "moduleCount": 898,
+  "moduleCount": 903,
   "distributionOrigin": "https://github.com/grdavies/shipwright/releases"
 }

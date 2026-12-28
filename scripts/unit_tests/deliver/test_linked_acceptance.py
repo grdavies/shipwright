@@ -63,6 +63,15 @@ class FixtureHost:
         with self.lock:
             yield self.authority
 
+    def consume_admission(self, plan, slot, permit):
+        assert self.lock.locked()
+        return plan == self.plan and permit == self.authority.permit
+
+    def confirm_claim(self, plan, slot, fingerprint):
+        assert self.lock.locked()
+        claim = json.loads((self.directory / (slot + ".claim")).read_bytes())
+        return plan == self.plan and api.digest(claim) == fingerprint
+
     def launch(self, plan, cases):
         assert self.lock.locked()
         self.calls.append(cases[0] if len(cases) == 1 else "batch")
