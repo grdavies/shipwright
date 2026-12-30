@@ -33,6 +33,9 @@ jobs:
       - name: Verify effective-config projections are current
         run: python3 scripts/effective_config_gen.py check
 
+      - name: Refresh scanner regression pin from verified release distribution
+        run: python3 scripts/test/refresh_scanner_regression_pin.py
+
       - name: Assert breaking release targets major X.0.0
         run: |
           VERSION="$(tr -d '[:space:]' < version.txt)"
@@ -52,6 +55,7 @@ jobs:
           git add core/documentation/configuration.md
           git add core/sw-reference/generated/effective-config.json
           git add core/sw-reference/generated/upgrade-manifest-*.json
+          git add scripts/unit_tests/test_zipapp_fresh_install.py
           if git diff --cached --quiet; then
             echo "dist/ and projections already up to date"
             exit 0
