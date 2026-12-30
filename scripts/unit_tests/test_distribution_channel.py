@@ -9,6 +9,8 @@ import os
 import subprocess
 import sys
 import zipfile
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -116,7 +118,7 @@ def test_wheel_is_self_contained(repo_root: Path, tmp_path: Path) -> None:
 
 
 def test_wheel_bundles_version_without_manual_presync(repo_root: Path, tmp_path: Path) -> None:
-    """R2 — plain PEP 517 build (no manual sync) still packs sw/scripts/version.py."""
+    """R2 — a plain PEP 517 build packs the current default runtime and stamp."""
     if not (repo_root / "scripts" / "version.py").is_file():
         pytest.skip("scripts/version.py missing")
     if not (repo_root / "version.txt").is_file():
@@ -140,10 +142,22 @@ def test_wheel_bundles_version_without_manual_presync(repo_root: Path, tmp_path:
     assert proc.returncode == 0, proc.stderr or proc.stdout
     wheels = _built_wheels(wheel_dir)
     assert wheels, "expected shipwright*.whl from plain PEP 517 build"
+    expected_version = (repo_root / "version.txt").read_text(encoding="utf-8").strip()
+    stamp_name = "shipwright-distribution-stamp.json"
     with zipfile.ZipFile(wheels[0]) as archive:
-        names = set(archive.namelist())
-    assert any(name.startswith("sw/scripts/version.py") for name in names)
-    assert any(name == "sw/version.txt" or name.endswith("/sw/version.txt") for name in names)
+        assert "sw/scripts/version.py" in archive.namelist()
+        assert archive.read("sw/version.txt").decode("utf-8").strip() == expected_version
+        payload = archive.read("sw/dist/shipwright.pyz")
+        assert payload == archive.read(f"sw/dist/shipwright-{expected_version}.pyz")
+        stamp = json.loads(archive.read(f"sw/dist/{stamp_name}"))
+        manifest = json.loads(archive.read(f"sw/dist/shipwright-{expected_version}.manifest.json"))
+    assert stamp["releaseVersion"] == expected_version
+    assert stamp["integrity"]["sha256"] == sha256(payload).hexdigest()
+    with zipfile.ZipFile(BytesIO(payload)) as runtime:
+        embedded = json.loads(runtime.read(stamp_name))
+        assert embedded["releaseVersion"] == expected_version
+        assert embedded["distributionOrigin"] == stamp["distributionOrigin"]
+        assert sorted(runtime.namelist()) == sorted([*manifest["modules"], "__main__.py"])
 
 
 def test_getting_started_documents_shipwright_workflow_package() -> None:

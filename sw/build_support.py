@@ -1,12 +1,14 @@
 """Setuptools build_py hook — always sync runtime bundle before packaging.
 
 Ensures ``uv tool install`` / plain PEP 517 builds from git include
-``sw/scripts/version.py`` and other runtime mirrors (PRD 345 R2).
+current runtime mirrors and a matching default distribution (PRD 345 R2).
 """
 
 from __future__ import annotations
 
 import importlib.util
+import subprocess
+import sys
 from pathlib import Path
 
 from setuptools.command.build_py import build_py as _build_py
@@ -28,4 +30,12 @@ class build_py(_build_py):
     def run(self) -> None:  # noqa: D401 — setuptools API
         root = Path(__file__).resolve().parents[1]
         _sync_runtime_bundle(root)
+        # The source dist tree also retains historical release outputs. Build
+        # the default wheel distribution from the same source as the wheel.
+        subprocess.run(
+            [sys.executable, str(root / "scripts" / "build_zipapp.py"), "--root", str(root),
+             "build", "--dest", str(root / "sw" / "dist")],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
         super().run()
