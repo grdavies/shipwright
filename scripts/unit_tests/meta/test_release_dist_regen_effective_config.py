@@ -137,3 +137,16 @@ def test_release_pin_refresh_refuses_duplicate_pin(release_candidate) -> None:
     assert result.returncode == 2
     assert "expected exactly one local regression pin" in result.stderr
     assert pin.read_bytes() == duplicate
+
+
+
+def test_release_regen_writes_projections_before_emit_then_verifies(repo_root: Path) -> None:
+    body = _workflow_text(repo_root)
+    commands = (
+        "run: python3 scripts/effective_config_gen.py all --write",
+        "run: python3 -m sw generate --all",
+        "run: python3 scripts/effective_config_gen.py check",
+        "run: python3 scripts/test/refresh_scanner_regression_pin.py",
+    )
+    offsets = [body.index(command) for command in commands]
+    assert offsets == sorted(offsets)

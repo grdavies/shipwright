@@ -24,11 +24,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Regenerate dist/
-        run: python3 -m sw generate --all
-
       - name: Regenerate effective-config projections
         run: python3 scripts/effective_config_gen.py all --write
+
+      - name: Regenerate dist/
+        run: python3 -m sw generate --all
 
       - name: Verify effective-config projections are current
         run: python3 scripts/effective_config_gen.py check
