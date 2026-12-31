@@ -189,3 +189,47 @@ def test_wheel_selection_fails_closed(tmp_path, monkeypatch, outputs):
     with pytest.raises(RuntimeError, match="exactly one shipwright wheel"):
         build_wheel(tmp_path, out_dir=tmp_path)
     assert not list(tmp_path.iterdir())
+
+
+def test_wheel_uses_fresh_distributions_on_each_build(repo_root: Path, tmp_path: Path) -> None:
+    source_extra = repo_root / "dist/cursor/fixture-old.pyz"
+    cached = ("sw/dist/cursor/fixture-cached.pyz", "sw/scripts/fixture-cached.py",
+              "sw/core/fixture-cached.json", "fixture-unrelated.txt")
+    old_build = repo_root / "build/lib"
+    data = b"synthetic extra artifact\n"
+    for path in (source_extra, *(old_build / name for name in cached)):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    version_file = repo_root / "version.txt"
+    original = version_file.read_bytes()
+    versions = (original.decode().strip(), "0.0.427")
+    integrations = ("cursor", "claude-code", "codex", "opencode")
+
+    try:
+        for i, value in enumerate(versions):
+            version_file.write_text(value + "\n", encoding="utf-8")
+            wheel = Path(build_wheel(repo_root, out_dir=tmp_path / f"build-{i}")["wheel"])
+            with zipfile.ZipFile(wheel) as payload:
+                names = set(payload.namelist())
+                assert "sw/dist/cursor/fixture-old.pyz" not in names
+                assert names.isdisjoint(cached)
+                for integration in integrations:
+                    prefix = f"sw/dist/{integration}/"
+                    assert any(name.startswith(prefix) for name in names), integration
+                archive = payload.read("sw/dist/shipwright.pyz")
+                assert archive == payload.read(f"sw/dist/shipwright-{value}.pyz")
+                stamp = json.loads(payload.read("sw/dist/shipwright-distribution-stamp.json"))
+                assert stamp["releaseVersion"] == value
+                assert stamp["integrity"]["sha256"] == sha256(archive).hexdigest()
+                if i:
+                    previous = versions[0]
+                    assert f"sw/dist/shipwright-{previous}.pyz" not in names
+                    assert f"sw/dist/shipwright-{previous}.manifest.json" not in names
+                    assert all(f"sw/dist/{platform}/shipwright-{previous}.pyz" not in names
+                               for platform in integrations)
+            assert source_extra.read_bytes() == data
+            assert all((old_build / name).read_bytes() == data for name in cached)
+    finally:
+        version_file.write_bytes(original)
+        source_extra.unlink()
