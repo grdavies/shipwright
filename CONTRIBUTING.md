@@ -12,6 +12,13 @@ prose in `core/documentation/`, not in `docs/guides/`.
 
 ## Development setup
 
+For this source repository, configure [managed development storage](DEVELOPMENT-STORAGE.md)
+before generating large temporary output. `python3 scripts/test/dev.py setup`,
+`test`, and `build` check the configured volume and own their output lifecycle.
+The existing pytest entry automatically uses this storage when local configuration
+is present. Use the helper's dry-run cleanup; legacy delivery evidence and Git
+worktrees remain separate and protected.
+
 Authoring lives under `core/`; installable plugin trees are **generated** and committed under `dist/`.
 
 ```bash

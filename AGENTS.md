@@ -18,3 +18,9 @@ allowlisted rules at session start; promote or edit rules only through `/sw-memo
 | --- | --- | --- |
 | Mock realism (PRD 039 R10) | `mock-realism` | adapter `rules-load` (`providers/<memory.provider>.md`) |
 | Orphan worktree cleanup (PRD 095) | — | `scripts/cleanup_lib.py` (`enumerate_orphan_worktrees`, `_classify_orphan`; ghost → park → husk) |
+| Source development storage | — | [DEVELOPMENT-STORAGE.md](DEVELOPMENT-STORAGE.md), `scripts/test/dev_storage.py`, `scripts/test/dev.py` |
+
+For source development, use the linked storage workflow for temporary-output
+ownership, capacity checks, retention and cleanup. Register checkouts through the
+existing worktree workflow. Report retained output and significant growth when
+finishing; preserve active work, unique source state and recovery evidence.
