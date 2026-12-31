@@ -13,12 +13,12 @@ jobs:
       github.event.pull_request.head.ref == 'release-please--branches--main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -47,10 +47,8 @@ jobs:
             fi
           fi
 
-      - name: Commit refreshed dist/ and projections
+      - name: Verify regenerated outputs match the release PR
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add dist/
           git add core/documentation/configuration.md
           git add core/sw-reference/generated/effective-config.json
@@ -60,5 +58,5 @@ jobs:
             echo "dist/ and projections already up to date"
             exit 0
           fi
-          git commit -m "chore: regenerate dist/ and effective-config projections for release"
-          git push origin HEAD:${{ github.event.pull_request.head.ref }}
+          echo "::error::Regenerated outputs differ from this release PR. Publish an independently verified regeneration update before merging."
+          exit 1

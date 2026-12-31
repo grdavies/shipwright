@@ -36,7 +36,7 @@ def test_release_dist_regen_runs_effective_config_gen(repo_root: Path) -> None:
 
 @pytest.mark.parametrize("staged_path", STAGED_PATHS)
 def test_release_dist_regen_stages_projection_paths(repo_root: Path, staged_path: str) -> None:
-    """R7 — commit step must stage effective-config projection outputs."""
+    """R7 — preflight must stage effective-config projection outputs."""
     body = _workflow_text(repo_root)
     assert f"git add {staged_path}" in body, (
         f"{WORKFLOW_REL} must stage `{staged_path}` when projections change"
@@ -150,3 +150,14 @@ def test_release_regen_writes_projections_before_emit_then_verifies(repo_root: P
     )
     offsets = [body.index(command) for command in commands]
     assert offsets == sorted(offsets)
+
+
+def test_release_dist_regen_has_no_automatic_writer(repo_root: Path) -> None:
+    body = _workflow_text(repo_root)
+    assert "contents: write" not in body
+    assert "persist-credentials: false" in body
+    assert "github.event.pull_request.head.sha" in body
+    assert "secrets.RELEASE_PLEASE_TOKEN" not in body
+    assert "git commit" not in body and "git push" not in body
+    assert "actions/upload-artifact" not in body
+    assert "git diff --cached --quiet" in body and "exit 1" in body
