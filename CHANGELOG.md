@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.25.0](https://github.com/grdavies/shipwright/compare/v2.24.1...v2.25.0) (2026-12-31)
+
+
+### Features
+
+* **test:** manage storage for source builds and tests ([#1340](https://github.com/grdavies/shipwright/issues/1340)) ([37701b2](https://github.com/grdavies/shipwright/commit/37701b206bd688f321cc6f714b5a2762171c0be1))
+
+
+### Bug Fixes
+
+* **packaging:** build wheels from fresh integration and runtime files ([#1342](https://github.com/grdavies/shipwright/issues/1342)) ([c2e7922](https://github.com/grdavies/shipwright/commit/c2e79228fd4750c7d99979e226d3bd17cd4de438))
+* **release:** generate configuration before packaging ([#1341](https://github.com/grdavies/shipwright/issues/1341)) ([5ac6ffe](https://github.com/grdavies/shipwright/commit/5ac6ffeb80f4c814370d6636a2f763ed51bd68f0))
+
 ## [2.24.1](https://github.com/grdavies/shipwright/compare/v2.24.0...v2.24.1) (2026-12-28)
 
 
