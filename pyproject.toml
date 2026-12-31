@@ -23,6 +23,7 @@ exclude = ["scripts*", "core*", "dist*", "platforms*"]
 sw = ["scripts/**/*", "dist/**/*", "core/**/*", "version.txt"]
 
 [tool.setuptools.cmdclass]
+build = "sw.build_support.build"
 build_py = "sw.build_support.build_py"
 
 [tool.setuptools.dynamic]
