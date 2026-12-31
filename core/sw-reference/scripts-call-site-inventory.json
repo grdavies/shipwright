@@ -1,7 +1,7 @@
 {
   "version": 1,
   "schema": "scripts-call-site-inventory/v1",
-  "generatedAt": "2026-11-03T14:30:26Z",
+  "generatedAt": "2026-12-31T06:29:21Z",
   "generatedBy": "sw_scripts_inventory.py",
   "trees": [
     "core/commands",
@@ -469,10 +469,10 @@
       "classification": "self-repo-only"
     },
     {
-      "id": ".github/workflows/release-dist-regen.yml:31:effective_config_gen.py",
+      "id": ".github/workflows/release-dist-regen.yml:28:effective_config_gen.py",
       "tree": ".github/workflows",
       "file": ".github/workflows/release-dist-regen.yml",
-      "line": 31,
+      "line": 28,
       "column": 21,
       "script": "effective_config_gen.py",
       "classification": "self-repo-only"
@@ -484,6 +484,15 @@
       "line": 34,
       "column": 21,
       "script": "effective_config_gen.py",
+      "classification": "self-repo-only"
+    },
+    {
+      "id": ".github/workflows/release-dist-regen.yml:37:test/refresh_scanner_regression_pin.py",
+      "tree": ".github/workflows",
+      "file": ".github/workflows/release-dist-regen.yml",
+      "line": 37,
+      "column": 21,
+      "script": "test/refresh_scanner_regression_pin.py",
       "classification": "self-repo-only"
     },
     {
